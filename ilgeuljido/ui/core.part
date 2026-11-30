@@ -1,0 +1,104 @@
+import { Home, Compass, BookOpen, NotebookPen, Bell, CircleUserRound, ChevronRight, ChevronLeft, Search, Bookmark, Users, PencilLine, Menu, Camera, X, Share2, CalendarDays, Plus, Check, Clock, Quote, LibraryBig, MoreHorizontal, Heart, BarChart3, Settings, Mail, BookMarked, BookText, Globe, RefreshCw, Mic, Star, Download, Image, List, BellRing, SlidersHorizontal } from './icons.js';
+const iconMap={home:Home,discover:Compass,reviews:NotebookPen,shelf:LibraryBig,bell:Bell,user:CircleUserRound,next:ChevronRight,back:ChevronLeft,search:Search,save:Bookmark,users:Users,pen:PencilLine,menu:Menu,camera:Camera,close:X,share:Share2,calendar:CalendarDays,plus:Plus,ok:Check,clock:Clock,quote:Quote,more:MoreHorizontal,heart:Heart,stats:BarChart3,settings:Settings,mail:Mail,book:BookOpen,marked:BookMarked,text:BookText,web:Globe,refresh:RefreshCw,mic:Mic,star:Star,download:Download,image:Image,list:List,alarm:BellRing,filter:SlidersHorizontal};
+const $=(sel,scope=document)=>scope.querySelector(sel);
+const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const I=k=>iconMap[k]||'';
+const btn=(a,label,id='',style='btn',icon='')=>`<button type="button" class="${style}" data-a="${esc(a)}" data-id="${esc(id)}">${I(icon)}${esc(label)}</button>`;
+const ib=(a,title,icon,id='')=>`<button type="button" class="iconbtn" data-a="${esc(a)}" data-id="${esc(id)}" aria-label="${esc(title)}">${I(icon)}</button>`;
+const menu=(a,title,icon,id='')=>`<button type="button" class="listbtn" data-a="${esc(a)}" data-id="${esc(id)}">${I(icon)}<b>${esc(title)}</b><span class="end">${I('next')}</span></button>`;
+const field=(label,name,val='',type='text',extra='')=>`<label class="field"><span>${esc(label)}</span><input type="${type}" name="${name}" value="${esc(val)}" ${extra}></label>`;
+const area=(label,name,val='',required=false)=>`<label class="field"><span>${esc(label)}</span><textarea name="${name}" rows="3" maxlength="6000" ${required?'required':''}>${esc(val)}</textarea></label>`;
+const sel=(label,name,opts,value)=>`<label class="field"><span>${esc(label)}</span><select name="${name}">${opts.map(x=>{const [v,t]=Array.isArray(x)?x:[x,x];return `<option value="${esc(v)}" ${String(v)===String(value)?'selected':''}>${esc(t)}</option>`}).join('')}</select></label>`;
+const check=(name,label,on=false,val='on')=>`<label class="check"><input type="checkbox" name="${esc(name)}" value="${esc(val)}" ${on?'checked':''}>${esc(label)}</label>`;
+const form=(a,body,label='저장',id='')=>`<form data-f="${a}" data-id="${esc(id)}">${body}<div class="primarybar"><button class="btn primary wide" type="submit">${esc(label)}</button></div></form>`;
+const panel=(title,body,action='')=>`<section class="panel"><div class="rowtitle"><h2>${esc(title)}</h2>${action}</div>${body}</section>`;
+const empty=t=>`<p class="empty">${esc(t)}</p>`;
+const unique=()=>typeof crypto.randomUUID==='function'?crypto.randomUUID():Date.now().toString(36)+'-'+Array.from(crypto.getRandomValues(new Uint8Array(9)),b=>('0'+b.toString(16)).slice(-2)).join('');
+const day=(date=new Date())=>`${date.getFullYear()}-${('0'+(date.getMonth()+1)).slice(-2)}-${('0'+date.getDate()).slice(-2)}`;
+const now=()=>new Date().toISOString();
+const num=(v,l=0,h=1000000)=>Math.min(h,Math.max(l,Number(v)||0));
+const uniq=a=>Array.from(new Set(a));
+const split=v=>uniq(String(v||'').split(/[,，\n]/).map(x=>x.trim()).filter(Boolean));
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const fresh=()=>({books:{},shelves:{},reviews:{},notes:{},logs:{},drafts:{},collections:{},loans:{},profile:{name:'',goal:12,challenge:10,font:16,leading:1.55,authors:[],genres:[],series:[],alerts:[],top:[],days:[1,2,3,4,5],time:'20:00',remind:false},timer:null});
+const storeKey='readmap-local-v1';
+let db=Object.assign(fresh(),read(storeKey,{}));db.profile=Object.assign(fresh().profile,db.profile);
+let auth=read('readmap-account',{}), server=window.Readmap?Readmap.storedServer():(localStorage.getItem('readmap-server')||'');
+let catalog={},seedDate='',lastCheck=localStorage.getItem('readmap-checked')||'',ready=false;
+let nav=[{k:'home',v:{}}],sheetOpen=false,accessBefore=null,notifier=null,syncClock=null;
+const V={},A={},F={},pending=new Map(), inputHandlers={};
+const features={publicReviews:false, accountConnection:false};
+const tabNames={home:'홈',discover:'발견',reviews:'리뷰',shelf:'서재'};
+const titles={home:'읽을지도',discover:'책 발견',releases:'신간 소식',calendar:'출간 달력',reviews:'리뷰',shelf:'내 서재',book:'책 상세',write:'리뷰 쓰기',notes:'문장 책갈피',record:'독서 기록',stats:'독서 결산',settings:'설정',social:'친구와 함께',clubs:'독서모임',club:'모임',subscriptions:'신간 알림',collection:'테마 책장',loans:'대여 기록',exchange:'교환 서평',letters:'책편지',profile:'독자',shared:'공유',habits:'독서 목표',food:'독서 취향'};
+function save(sync=true){localStorage.setItem(storeKey,JSON.stringify(db));if(sync&&auth.token&&typeof scheduleSync==='function')scheduleSync();}
+function all(obj){return Object.values(obj||{}).filter(x=>x&&!x.deleted)}
+function books(){return Object.assign({},catalog,db.books)}
+function book(id){return db.books[id]||catalog[id]||null}
+function listBooks(){return Object.values(books()).filter(b=>!b.deleted)}
+function ownBook(b){if(!b)return;db.books[b.id]=Object.assign({},catalog[b.id],db.books[b.id],b,{updated:now()});}
+function touch(coll,id,patch) {
+    const previous=db[coll][id]||{};
+    let updated=now();
+    if (coll==='shelves' && previous.updated>=updated) {
+        const prior=Date.parse(previous.updated);
+        if (Number.isFinite(prior)) updated=new Date(prior+1).toISOString();
+    }
+    db[coll][id]={...previous,...patch,id,updated};
+}
+function remove(coll,id){touch(coll,id,{deleted:true});save()}
+function showToast(message, action) {
+    const toast=$('#toast');
+    clearTimeout(notifier);
+    toast.textContent=message;
+    if (action) {
+        const button=document.createElement('button');
+        button.type='button';
+        button.textContent=action.label;
+        button.addEventListener('click',action.run,{once:true});
+        toast.appendChild(button);
+    }
+    toast.className='show';
+    notifier=setTimeout(()=>{toast.className='';toast.textContent='';},action?8000:3000);
+}
+function render(){
+ const state=nav[nav.length-1],k=state.k,top=Object.keys(tabNames).includes(k);
+ $('#bar').innerHTML=`<div class="left">${k==='home'?'<div class="brand"><span class="brandmark" aria-hidden="true"></span>읽을지도</div>':(top?'':ib('back','뒤로','back'))+'<h1>'+esc(titles[k]||'읽을지도')+'</h1>'}</div><div class="tools">${ib('subscriptions','신간 알림','bell')}${ib('settings','설정','user')}</div>`;
+ const group=top?k:({releases:'discover',calendar:'discover',book:'discover',write:'reviews',social:'reviews',clubs:'reviews',club:'reviews',letters:'reviews',exchange:'reviews',profile:'reviews'}[k]||'shelf');
+ $('#nav').innerHTML=Object.entries(tabNames).map(([key,t])=>`<button data-a="tab" data-id="${key}" class="${group===key?'active':''}" ${group===key?'aria-current="page"':''}>${I(key)}<span>${t}</span></button>`).join('');
+ $('#page').innerHTML=V[k]?V[k](state.v):'';document.documentElement.style.fontSize=num(db.profile.font,14,22)+'px';document.documentElement.style.setProperty('--leading',String(num(db.profile.leading,1.4,2.2)));
+}
+function go(k,v={}){closeSheet();nav.push({k,v});render();window.scrollTo(0,0)}
+function tab(k){closeSheet();nav=[{k,v:{}}];render();window.scrollTo(0,0)}
+function back(){if(sheetOpen){closeSheet();return true}if(nav.length>1){nav.pop();render();return true}if(nav[0].k!=='home'){tab('home');return true}return false}
+window.readmapBack=back;
+function sheet(title,body){if(!sheetOpen)accessBefore=document.activeElement;sheetOpen=true;const l=$('#layer');l.hidden=false;l.innerHTML=`<section class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="rowtitle"><h2>${esc(title)}</h2>${ib('close','닫기','close')}</div>${body}</section>`;const c=$('.sheet',l);c.scrollTop=0;c.setAttribute('tabindex','-1');c.focus();}
+function closeSheet(){if(!sheetOpen)return;$('#layer').hidden=true;$('#layer').innerHTML='';sheetOpen=false;if(accessBefore&&document.contains(accessBefore))accessBefore.focus();accessBefore=null}
+const statusNames={wish:'읽고 싶어요',reading:'읽는 중',done:'다 읽었어요',pause:'잠시 멈춤'};
+function cover(b){let src=b&&(b.localCover||b.cover)||'';if(!/^(art\/c-[\w-]+\.webp|https:\/\/[^ "]+)$/.test(src))src='';const fallback=`<span class="cover fallback-cover">${esc(b&&b.title||'책')}</span>`;return src?`<img class="cover" src="${esc(src)}" loading="lazy" alt="${esc(b.title+' 표지')}">`:fallback;}
+function rowBook(b,action='book',sub='',endIcon='next'){if(!b)return '';return `<button type="button" class="bookline" data-a="${esc(action)}" data-id="${esc(b.id)}">${cover(b)}<span class="text"><b>${esc(b.title)}</b><small>${esc(sub||[b.author,b.genre].filter(Boolean).join(' · '))}</small></span>${I(endIcon)}</button>`;}
+function toastError(e){showToast(e&&e.message?e.message:'작업을 마치지 못했어요.')}
+function dataForm(f){return Object.fromEntries(new FormData(f).entries())}
+if(!Object.fromEntries)Object.fromEntries=it=>{const o={};for(const [k,v] of it)o[k]=v;return o};
+window.readmapResult=(id,res)=>{const p=pending.get(id);if(!p)return;pending.delete(id);clearTimeout(p.timer);res.error?p.reject(new Error(res.error)):p.resolve(res.value)};
+function native(action,data={}){
+ if(!window.Readmap)return browserBridge(action,data);
+ return new Promise((resolve,reject)=>{const id=unique();const t=['photo','voice','export'].includes(action)?600000:40000;const timer=setTimeout(()=>{pending.delete(id);reject(new Error('응답을 받지 못했어요. 다시 시도해 주세요.'))},t);pending.set(id,{resolve,reject,timer});Readmap.run(id,action,JSON.stringify(data));});
+}
+async function browserBridge(a,p){if(a==='api'){const r=await fetch(server+p.path,{method:p.data?'POST':'GET',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(p.token||'')},body:p.data?JSON.stringify(p.data):undefined});const j=await r.json();if(!r.ok)throw Error(j.error||'연결 실패');return j}if(a==='server'){localStorage.setItem('readmap-server',p.url);return true}if(a==='share'){if(navigator.share)return navigator.share({text:p.text});await navigator.clipboard.writeText(p.text);return true}if(a==='open'){window.open(p.url,'_blank','noopener');return true}if(a==='print'){window.print();return true}if(a==='export'){const el=document.createElement('a');el.href='data:'+p.mime+';base64,'+p.data;el.download=p.name;el.click();return true}if(['photo','voice','search','releases','detail'].includes(a))throw Error('안드로이드 앱에서 이용할 수 있어요.');return true}
+async function api(path,data){return native('api',{path:'/api/'+path,token:auth.token||'',...(data===undefined?{}:{data})})}
+function state(){return nav[nav.length-1].v}
+document.addEventListener('click',async e=>{if(e.target===$('#layer')){closeSheet();return}const b=e.target.closest('[data-a]');if(!b||b.disabled)return;try{const a=b.dataset.a,id=b.dataset.id||'';if(A[a])await A[a](id,b);else if(V[a])go(a,id?{id}:{});}catch(err){toastError(err)}});
+document.addEventListener('submit',async e=>{const f=e.target.closest('form[data-f]');if(!f)return;e.preventDefault();const button=f.querySelector('[type=submit]');if(button&&button.disabled)return;if(button)button.disabled=true;try{await F[f.dataset.f](dataForm(f),f.dataset.id||'',f)}catch(err){toastError(err)}finally{if(button)button.disabled=false}});
+document.addEventListener('input',e=>{const f=e.target.closest('form[data-f]');if(f&&inputHandlers[f.dataset.f])inputHandlers[f.dataset.f](f)});
+document.addEventListener('error',e=>{const img=e.target;if(img.tagName==='IMG'&&img.classList.contains('cover')){const span=document.createElement('span');span.className='cover fallback-cover';span.textContent=img.alt.replace(/ 표지$/,'');img.replaceWith(span)}},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')back()});
+Object.assign(A,{back,close:closeSheet,tab,book:id=>go('book',{id}),openSource:id=>{const b=book(id);if(b&&b.source)return native('open',{url:b.source})}});
+let refreshing;
+async function refreshReleases(manual=false){if(refreshing)return refreshing;refreshing=(async()=>{try{const rows=await native('releases');if(!rows.length)throw Error('목록이 비어 있어요.');for(const b of rows){const old=catalog[b.id]||{};catalog[b.id]=Object.assign({},old,b,{release:(old.release||'').length===10?old.release:b.release,pages:old.pages||b.pages||0});}lastCheck=now();localStorage.setItem('readmap-checked',lastCheck);localStorage.setItem('readmap-feed',JSON.stringify(Object.fromEntries(Object.entries(catalog).filter(([,b])=>b.listed))));if(manual||['home','releases','calendar','discover'].includes(nav[nav.length-1].k)&&!sheetOpen&&!document.activeElement.matches('input,textarea,select'))render();if(manual)showToast('신간 목록을 갱신했어요.')}catch(e){if(manual)showToast('신간을 갱신하지 못했어요. 저장된 목록을 표시해요.')}finally{refreshing=null}})();return refreshing}
+async function boot(){const res=await fetch('catalog.json');const seed=await res.json();seedDate=seed.checked;for(const b of searchCache)if(b&&b.id&&b.title)catalog[b.id]=b;for(const b of [...seed.books,...(seed.backlist||[])])catalog[b.id]={...catalog[b.id],...b};for(const b of Object.values(read('readmap-feed',{})))if(b&&b.id)catalog[b.id]={...catalog[b.id],...b};const r=window.Readmap?Readmap.startRoute():'home';nav=[{k:V[r]?r:'home',v:{}}];ready=true;render();widget();if(window.Readmap&&(!lastCheck||Date.now()-Date.parse(lastCheck)>86400000))setTimeout(()=>refreshReleases(),1400);if(auth.token&&server)scheduleSync();}
+window.openReadmapRoute=k=>{if(ready&&V[k])tab(k)};
+A.refresh=()=>refreshReleases(true);
+function widget(){const rec=all(db.shelves).filter(x=>x.status==='reading').sort((a,b)=>b.updated.localeCompare(a.updated))[0],b=rec&&book(rec.id);native('widget',{title:b?b.title:'읽는 책 고르기',progress:b?progressText(b,rec):'내 서재 열기'}).catch(()=>{});}
+function progressText(b,s){const total=(s&&s.total)||b.pages||0,p=(s&&s.page)||0;return total?`${p} / ${total}쪽 · ${num(Math.round(100*p/total),0,100)}%`:`${p}쪽까지 읽음`}
+function applyNotices(){const p=db.profile;return native('schedule',{authors:p.authors,genres:p.genres,series:p.series,remind:p.remind,days:p.days,time:p.time,wants:p.alerts.map(book).filter(Boolean).map(b=>({id:b.id,title:b.title,release:b.release}))});}
+

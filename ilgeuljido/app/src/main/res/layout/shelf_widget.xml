@@ -1,0 +1,5 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="vertical" android:background="@drawable/widget_bg">
+ <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="읽을지도" android:textColor="#84543C" android:textSize="12sp"/>
+ <TextView android:id="@+id/bookTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="읽는 책 고르기" android:singleLine="true" android:ellipsize="end" android:textColor="#172741" android:textSize="18sp" android:textStyle="bold"/>
+ <TextView android:id="@+id/progressText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#374C61" android:textSize="12sp"/>
+</LinearLayout>

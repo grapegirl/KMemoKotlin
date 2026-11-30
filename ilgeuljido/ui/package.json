@@ -1,0 +1,10 @@
+{
+  "name": "ilgeuljido-ui",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

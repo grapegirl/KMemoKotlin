@@ -1,0 +1,252 @@
+const newest=()=>Object.values(catalog).filter(b=>b.listed).sort((a,b)=>b.listed.localeCompare(a.listed));
+function shelfDismissed(id) { return !!(db.shelves[id] && db.shelves[id].deleted); }
+function recommend(mood=''){const fav=all(db.reviews).filter(r=>r.stars>=4).map(r=>book(r.bookId)).filter(Boolean),freq={};for(const b of fav)freq[b.genre]=(freq[b.genre]||0)+1;const map={'잔잔한':['에세이','시','인문'],'몰입되는':['소설','만화','장르'],'새로운':['과학','사회','경제','예술'],'따뜻한':['에세이','어린이','좋은부모']};return listBooks().filter(b=>!shelfDismissed(b.id) && (!(db.shelves[b.id]||{}).status || db.shelves[b.id].status==='wish')).map(b=>{const keywords=map[mood]||[];const moodMatch=keywords.some(x=>(b.genre||'').includes(x));const n=freq[b.genre]||0;return {b,score:(moodMatch?40:0)+n*5+(db.profile.genres.includes(b.genre)?3:0),reason:moodMatch?mood+' 분위기로 고른 '+b.genre:n?'높은 별점을 준 '+b.genre+' 분야':db.profile.genres.includes(b.genre)?'구독한 '+b.genre+' 분야':b.listed?'새로 등록된 '+(b.genre||'도서'):[b.publisher,b.release].filter(Boolean).join(' · ')};}).sort((x,y)=>y.score-x.score||String(y.b.listed||'').localeCompare(String(x.b.listed||'')))}
+V.home=()=>{const s=all(db.shelves).filter(x=>x.status==='reading').sort((a,b)=>b.updated.localeCompare(a.updated))[0],b=s&&book(s.id),recent=newest();
+ const display=recent.filter(x=>x.cover||x.localCover).slice(0,3);
+ const pickIds=['isbn-9791160784398','isbn-9788965968689','isbn-9791112364920'];
+ const excluded=new Set(display.map(x=>x.id)), fallbackPicks=[...pickIds,...recent.filter(x=>!excluded.has(x.id)).map(x=>x.id)];
+ const showcased=uniq([...all(db.shelves).map(x=>x.id),...fallbackPicks]).filter(id=>!shelfDismissed(id)).map(book).filter(x=>x&&(x.localCover||x.cover)).slice(0,3);
+ const featured=b||[book('isbn-9788932046006'),...recent].find(candidate=>candidate&&!shelfDismissed(candidate.id)), shown=new Set([...showcased,...display,featured].filter(Boolean).map(x=>x.id));
+ return `<div class="heroStage"><img class="shelfArt" src="art/shelf.webp" alt=""><div class="heroCovers">${showcased.map(x=>`<button type="button" data-a="book" data-id="${esc(x.id)}" aria-label="${esc(x.title)} 열기">${cover(x)}</button>`).join('')}</div></div><section class="current">${featured?'<button class="feature-cover" data-a="book" data-id="'+esc(featured.id)+'" aria-label="'+esc(featured.title)+' 열기">'+cover(featured)+'</button>':''}<div><small>${b?'읽는 중':'책장에서 골라본 한 권'}</small><h1>${esc(featured?featured.title:'어떤 책을 읽고 있나요?')}</h1>${b?'<small class="muted">'+esc(progressText(b,s))+'</small><div class="progress"><i style="width:'+num(100*(s.page||0)/(s.total||b.pages||1),0,100)+'%"></i></div>':'<span class="muted">'+esc(featured&&featured.author||'')+'</span>'}<div class="actions">${b?btn('write','리뷰 쓰기',b.id,'btn primary','pen')+btn('progress','진도',b.id,'btn small'):featured?btn('setReading','읽기 시작',featured.id,'btn primary','book')+btn('write','리뷰 쓰기',featured.id,'btn small','pen'):btn('pickReading','읽는 책 담기','','btn primary','plus')}</div></div></section>
+ ${panel('새로 나온 책',`<div class="shelf-books">${display.map(b=>`<button data-a="book" data-id="${esc(b.id)}" aria-label="${esc(b.title)}">${cover(b)}</button>`).join('')}</div>`,ib('releases','신간 전체 보기','next'))}
+ <button class="friendbar" data-a="social">${I('users')} 친구에게 추천 <span class="last">${I('next')}</span></button>
+ ${panel('다음에 읽을 책',recommend().filter(x=>!shown.has(x.b.id)).slice(0,2).map(x=>rowBook(x.b,'book',x.reason)).join(''),ib('discover','책 발견','next'))}`};
+function bookQuery() {
+    return {q:'',remote:[],pending:false,failed:false,request:0,timer:null,page:0,more:false,provider:''};
+}
+const discover = Object.assign(bookQuery(), {mood:''});
+const searchRequests = new Map();
+const searchCacheKey = 'readmap-book-search-v1';
+let searchCache = read(searchCacheKey, []);
+if (!Array.isArray(searchCache)) searchCache = [];
+
+function compactText(text) {
+    return String(text || '').normalize('NFKC').toLowerCase().replace(/[\s.,·:()\[\]{}"'_\-‐‑‒–—]/g,'');
+}
+function queryIsbn(value) {
+    const raw = compactText(String(value).replace(/^\s*isbn(?:[- ]?1[03])?\s*[:：]?\s*/i,'')).toUpperCase();
+    if (/^97[89]\d{10}$/.test(raw)) return raw;
+    if (!/^\d{9}[\dX]$/.test(raw)) return '';
+    let check = 0;
+    for (let i=0; i<10; i++) check += (10-i)*(raw[i]==='X'?10:Number(raw[i]));
+    if (check % 11) return '';
+    const base = '978'+raw.slice(0,9);
+    let sum = 0;
+    for (let i=0; i<12; i++) sum += Number(base[i])*(i%2?3:1);
+    return base+((10-sum%10)%10);
+}
+function rankBooks(query, remote) {
+    const needle = compactText(query), isbn = queryIsbn(query);
+    if (!needle) return remote.map(book).filter(Boolean);
+    const tokens = query.trim().split(/\s+/).map(compactText).filter(Boolean);
+    const online = new Set(remote);
+    const ids = uniq([...remote, ...listBooks().map(b=>b.id)]);
+    return ids.map((id,index)=>{
+        const b = book(id);
+        if (!b || b.deleted) return null;
+        const title = compactText(b.title), author = compactText(b.author);
+        const fields = [title, author, compactText(b.publisher), compactText(b.series), compactText(b.isbn)];
+        let rank = 8;
+        if (isbn && queryIsbn(b.isbn)===isbn) rank=0;
+        else if (title===needle) rank=1;
+        else if (title.startsWith(needle)) rank=2;
+        else if (author===needle || author.startsWith(needle)) rank=3;
+        else if (title.includes(needle)) rank=4;
+        else if (fields.some(field=>field.includes(needle))) rank=5;
+        else if (tokens.length && tokens.every(word=>fields.some(field=>field.includes(word)))) rank=6;
+        else if (!online.has(id)) return null;
+        return {b,rank,index};
+    }).filter(Boolean).sort((a,b)=>a.rank-b.rank || a.index-b.index).map(x=>x.b);
+}
+function editionSource(url) {
+    const match=String(url||'').match(/^https?:\/\/(?:www\.)?aladin\.co\.kr\/(?:shop\/wproduct|m\/mproduct)\.aspx\?itemid=(\d+)/i);
+    return match ? 'aladin-'+match[1] : url || '';
+}
+function keepSearchBooks(rows) {
+    const byIsbn=new Map(), bySource=new Map();
+    for (const b of listBooks()) {
+        const isbn=queryIsbn(b.isbn);
+        if (isbn) byIsbn.set(isbn,b.id);
+        if (b.source) bySource.set(editionSource(b.source),b.id);
+    }
+    const found=[];
+    let enrichedShelf=false;
+    for (const row of rows) {
+        if (!row || !row.id || !row.title) continue;
+        const isbn=queryIsbn(row.isbn);
+        const id=byIsbn.get(isbn) || bySource.get(editionSource(row.source)) || row.id;
+        const previous=book(id) || {};
+        const merged={...row, ...previous, id};
+        for (const field of ['isbn','cover','source','publisher','release','author','genre','pages']) {
+            if (!merged[field] && row[field]) merged[field]=row[field];
+            if (db.books[id] && !db.books[id][field] && merged[field]) {
+                db.books[id][field]=merged[field];
+                enrichedShelf=true;
+            }
+        }
+        catalog[id]=merged;
+        if (isbn) byIsbn.set(isbn,id);
+        if (row.source) bySource.set(editionSource(row.source),id);
+        found.push({...row,id});
+    }
+    if (enrichedShelf) save(false);
+    if (found.length) {
+        const ids=new Set(found.map(b=>b.id));
+        searchCache=[...found,...searchCache.filter(b=>!ids.has(b.id))].slice(0,240);
+        try { localStorage.setItem(searchCacheKey,JSON.stringify(searchCache)); } catch(e) { /* Search remains available in memory. */ }
+    }
+    return uniq(found.map(b=>b.id));
+}
+function lookupBooks(q, page=1, provider='') {
+    const key=JSON.stringify([q.normalize('NFKC').trim().toLowerCase(),page,provider]);
+    if (!searchRequests.has(key)) {
+        const work=native('search',{q,page,provider}).then(data=>({ids:keepSearchBooks(data.books),more:!!data.more,provider:data.provider}));
+        searchRequests.set(key,work);
+        work.then(()=>searchRequests.delete(key),()=>searchRequests.delete(key));
+    }
+    return searchRequests.get(key);
+}
+function searchBooks(state, value, repaint, delay=0) {
+    const q=value.trim();
+    clearTimeout(state.timer);
+    const stamp=++state.request;
+    Object.assign(state,{q,remote:[],pending:!!q,failed:false,timer:null,page:0,more:false,provider:''});
+    repaint();
+    if (!q) return;
+    const run=async()=>{
+        try {
+            const first=await lookupBooks(q);
+            if (state.request===stamp) Object.assign(state,{remote:first.ids,more:first.more,provider:first.provider,page:1});
+        } catch(e) {
+            if (state.request===stamp) state.failed=true;
+        } finally {
+            if (state.request===stamp) {state.pending=false;repaint();}
+        }
+    };
+    if (delay) state.timer=setTimeout(run,delay);
+    else return run();
+}
+async function moreBooks(state, repaint) {
+    if (state.pending || !state.more) return;
+    const stamp=state.request, page=state.page+1;
+    state.pending=true; state.failed=false; repaint();
+    try {
+        const next=await lookupBooks(state.q,page,state.provider);
+        if (state.request!==stamp) return;
+        const allIds=uniq([...state.remote,...next.ids]);
+        state.more=next.more && allIds.length>state.remote.length;
+        state.remote=allIds; state.page=page;
+    } catch(e) {
+        if (state.request===stamp) state.failed=true;
+    } finally {
+        if (state.request===stamp) {state.pending=false;repaint();}
+    }
+}
+function resultList(state,action,limit) {
+    const rows=rankBooks(state.q,state.remote);
+    let note='';
+    if (state.pending) note='온라인 서점에서도 찾고 있어요.';
+    else if (state.failed) note=rows.length?'저장된 결과를 표시했어요. 온라인 결과는 검색을 눌러 다시 확인해 주세요.':'온라인 서점에 연결하지 못했어요. 연결 후 검색을 다시 눌러 주세요.';
+    else if (!rows.length) note='검색 결과가 없어요. 제목 일부나 저자명, ISBN으로 다시 찾아보세요.';
+    return rows.slice(0,limit*Math.max(1,state.page)).map(b=>rowBook(b,action,[b.author,b.publisher,b.release].filter(Boolean).join(' · '))).join('')
+        +(note?'<p class="hint" role="status">'+esc(note)+'</p>':'')
+        +(state.more && !state.pending?'<button type="button" class="btn small" data-search-more>검색 결과 더 보기</button>':'');
+}
+function discoveryResults() {
+    if (discover.q) return panel('검색 결과',resultList(discover,'book',70));
+    return panel('오늘은 어떤 책이 끌리나요?',`<div class="chips">${['잔잔한','몰입되는','따뜻한','새로운'].map(m=>btn('mood',m,m,'chip '+(discover.mood===m?'on':''))).join('')}</div>${recommend(discover.mood).slice(0,8).map(x=>rowBook(x.b,'book',x.reason)).join('')}`);
+}
+function drawDiscoveryResults() {
+    const target=$('#discover-results');
+    if (target) target.innerHTML=discoveryResults();
+}
+V.discover=()=>`<form class="searchbar" data-f="search">${I('search')}<input name="q" value="${esc(discover.q)}" maxlength="220" type="search" enterkeyhint="search" aria-label="책 제목·저자·ISBN" placeholder="제목, 저자, ISBN"><button class="btn small" type="submit">검색</button></form>
+ <div class="actions">${btn('scan','ISBN 촬영','','btn small','camera')}${btn('manual','직접 등록','','btn small','plus')}${btn('calendar','출간 달력','','btn small','calendar')}</div>
+ <div id="discover-results">${discoveryResults()}</div>`;
+function onDiscoveryInput(e) {
+    if (!e.isComposing && e.target.matches('form[data-f="search"] input[name="q"]')) {
+        searchBooks(discover,e.target.value,drawDiscoveryResults,650);
+    }
+}
+document.addEventListener('click',e=>{if(e.target.closest('#discover-results [data-search-more]')) moreBooks(discover,drawDiscoveryResults);});
+document.addEventListener('input',onDiscoveryInput);
+document.addEventListener('compositionend',onDiscoveryInput);
+A.mood=id=>{discover.mood=id;searchBooks(discover,'',drawDiscoveryResults);};
+F.search=d=>{
+    const input=$('form[data-f="search"] input[name="q"]');
+    if (input && input.value!==d.q) input.value=d.q;
+    return searchBooks(discover,d.q,drawDiscoveryResults);
+};
+A.scan=()=>photoChoice('isbn');
+function photoChoice(mode){sheet(mode==='isbn'?'ISBN 바코드 읽기':'사진에서 문장 읽기',`<div class="actions">${btn('photoGo','카메라 촬영',mode+'|1','btn primary','camera')}${btn('photoGo','사진 선택',mode+'|0','btn','image')}</div>`)}
+A.photoGo=async id=>{const [mode,src]=id.split('|');let result=await native('photo',{mode,camera:src==='1'});closeSheet();if(mode==='isbn'){tab('discover');await F.search({q:result})}else{noteEditor(pendingNoteBook, result)}};
+function pick(title,next) {
+    const initial=uniq([...all(db.shelves).map(x=>x.id),...newest().slice(0,16).map(b=>b.id)]);
+    const state=bookQuery();
+    sheet(title,`<form class="searchbar" id="picker-form">${I('search')}<input type="search" id="pickerq" maxlength="220" enterkeyhint="search" placeholder="제목, 저자, ISBN" aria-label="책 찾기"><button class="btn small" type="submit">검색</button></form><div id="picklist"></div>`);
+    const input=$('#pickerq'), list=$('#picklist');
+    const draw=()=>{
+        if (!input.isConnected) return;
+        list.innerHTML=state.q?resultList(state,next,45):initial.map(id=>rowBook(book(id),next)).join('');
+    };
+    function handleInput(e) {
+        if (!e.isComposing) searchBooks(state,input.value,draw,650);
+    }
+    list.addEventListener('click',e=>{if(e.target.closest('[data-search-more]')) moreBooks(state,draw);});
+    input.addEventListener('input',handleInput);
+    input.addEventListener('compositionend',handleInput);
+    $('#picker-form').onsubmit=e=>{e.preventDefault();searchBooks(state,input.value,draw);};
+    draw();
+}
+A.pickReading=()=>pick('읽는 책 담기','setReading');A.chooseReview=()=>pick('리뷰를 쓸 책','write');A.write=id=>id?go('write',{id}):A.chooseReview();
+A.setReading=id=>setStatus(id,'reading');
+function setStatus(id,status){const b=book(id);if(!b)return;ownBook(b);const current=db.shelves[id]||{};const date=day();
+ let cycles=(current.cycles||[]).slice();if(status==='done'&&current.status!=='done')cycles.push({date,pages:current.total||b.pages||current.page||0});
+ const patch={...current,status,deleted:false,cycles,page:status==='done'?(current.total||b.pages||current.page||0):current.page||0,total:current.total||b.pages||0};
+ if(current.status==='done'&&status==='reading')patch.page=0;touch('shelves',id,patch);save();widget();closeSheet();render();showToast(statusNames[status]+'에 담았어요.');}
+A.status=id=>{
+    const entry=db.shelves[id];
+    const inShelf=!!entry && !entry.deleted;
+    const options=Object.entries(statusNames).map(([key,label])=>
+        menu('setStatus',label,inShelf && entry.status===key?'ok':'book',id+'|'+key)
+    ).join('');
+    const dismiss=inShelf?`<button type="button" class="listbtn shelf-dismiss" data-a="dismissShelf" data-id="${esc(id)}">${I('close')}<span><b>읽고 싶지 않음</b><small>서재에서 빼기</small></span></button>`:'';
+    sheet(inShelf?book(id).title:'내 서재에 담기',options+dismiss);
+};
+A.setStatus=id=>{const [k,s]=id.split('|');setStatus(k,s)};
+A.dismissShelf=id=>{
+    const entry=db.shelves[id];
+    if (!entry || entry.deleted) { closeSheet();render();return; }
+    remove('shelves',id);
+    const removed=db.shelves[id];
+    closeSheet();
+    render();
+    widget();
+    showToast('서재에서 뺐어요.',{label:'되돌리기',run:()=>{
+        if (db.shelves[id]!==removed) return;
+        touch('shelves',id,{deleted:false});
+        save();
+        render();
+        widget();
+        showToast('원래 상태로 서재에 다시 담았어요.');
+    }});
+};
+A.manual=(id='')=>{const b=book(id)||{};sheet('도서 정보 입력',form('manual',field('책 제목','title',b.title,'text','required maxlength="220"')+field('저자','author',b.author)+field('ISBN','isbn',b.isbn)+field('장르','genre',b.genre)+field('출판사 · 번역자','publisher',b.publisher)+field('출간일','release',(b.release||'').length===10?b.release:'','date')+field('전체 페이지','pages',b.pages||'','number','min="1"')+field('시리즈 이름','series',b.series)+field('시리즈 권수','volume',b.volume||'','number','min="0"')+area('소개','summary',b.summary),'저장',id));};
+F.manual=async(d,id)=>{if(!d.title.trim())throw Error('제목을 입력해 주세요.');const isbn=d.isbn.trim().replace(/-/g,'');if(isbn&&!/^(\d{13}|\d{9}[\dXx])$/.test(isbn))throw Error('ISBN은 10자리 또는 13자리예요.');const key=id||(isbn?'isbn-'+isbn:'my-'+unique());ownBook({...book(key),...d,id:key,isbn,pages:num(d.pages),volume:num(d.volume),provider:(book(key)||{}).provider||'직접 등록'});save();closeSheet();go('book',{id:key});if(isbn&&!book(key).cover){try{const found=await native('search',{q:isbn}),hit=found.find(x=>queryIsbn(x.isbn)===queryIsbn(isbn)&&x.cover);if(hit){const mine=book(key);ownBook({...mine,cover:hit.cover,source:mine.source||hit.source});save();if(nav[nav.length-1].k==='book'&&state().id===key&&!sheetOpen)render();}}catch(e){}}};
+let releaseFilter='';
+V.releases=()=>{const rows=newest();const genres=uniq(rows.map(b=>b.genre));const fit=rows.filter(b=>!releaseFilter||b.genre===releaseFilter);return panel('새로 나온 국내도서',`<p class="hint">알라딘 신간 등록순 · ${esc((lastCheck||seedDate).slice(0,10))} 확인</p><div class="actions">${btn('refresh','새로고침','','btn small','refresh')}${btn('subscriptions','구독 설정','','btn small','bell')}${btn('calendar','출간 달력','','btn small','calendar')}</div>${sel('분야','genre', [['','전체'],...genres], releaseFilter).replace('<select ','<select id="releaseGenre" ')}${fit.slice(0,state().limit||24).map(b=>rowBook(b)).join('')}${fit.length>(state().limit||24)?btn('moreReleases','더 보기','','btn wide'):''}`)};
+document.addEventListener('change',e=>{if(e.target.id==='releaseGenre'){releaseFilter=e.target.value;state().limit=24;render()}});
+A.moreReleases=()=>{state().limit=(state().limit||24)+30;render()};
+let calendarDate=day(),calendarPicked=day();
+function calendarHTML(month,dates,selected,action,move){const d=new Date(month.slice(0,7)+'-01T12:00:00'),yr=d.getFullYear(),mo=d.getMonth(),count=new Date(yr,mo+1,0).getDate();let cells='';for(let k=0;k<d.getDay();k++)cells+='<span></span>';for(let n=1;n<=count;n++){const date=day(new Date(yr,mo,n,12));cells+=btn(action,String(n),date,(dates.has(date)?'marked ':'')+(selected===date?'selected':''));}return `<div class="rowtitle">${ib(move,'이전 달','back','-1')}<b>${yr}년 ${mo+1}월</b>${ib(move,'다음 달','next','1')}</div><div class="calendar">${'일월화수목금토'.split('').map(x=>'<span>'+x+'</span>').join('')}${cells}</div>`;}
+function shiftMonth(date,steps){const d=new Date(date.slice(0,7)+'-01T12:00:00');d.setMonth(d.getMonth()+Number(steps));return day(d)}
+A.calMonth=id=>{calendarDate=shiftMonth(calendarDate,id);calendarPicked=calendarDate;render()};A.calPick=id=>{calendarPicked=id;render()};
+V.calendar=()=>{const bs=listBooks().filter(b=>(b.release||'').length===10),set=new Set(bs.map(b=>b.release));return panel('출간일',calendarHTML(calendarDate,set,calendarPicked,'calPick','calMonth')+'<p class="hint">출간일이 확인된 도서를 표시해요.</p>')+panel(calendarPicked.replace(/-/g,'.')+' 출간',bs.filter(b=>b.release===calendarPicked).map(b=>rowBook(b)).join('')||empty('이 날짜에 등록된 도서가 없어요.'))+panel('다가오는 출간',bs.filter(b=>b.release>=day()).sort((x,y)=>x.release.localeCompare(y.release)).slice(0,12).map(b=>rowBook(b,'book',b.release)).join('')||empty('출간 예정일이 확인되면 여기에 표시돼요.'));};
+A.book=async id=>{const b=book(id);if(!b)return;go('book',{id});if(b.source&&b.provider==='알라딘'&&(!b.pages||(b.release||'').length!==10)){try{const d=await native('detail',{url:b.source});if(d.release||d.pages){const next={...b,release:d.release||b.release,pages:d.pages||b.pages};catalog[id]=next;if(db.books[id])ownBook(next);if(nav[nav.length-1].k==='book'&&state().id===id&&!sheetOpen)render();}}catch(e){}}};
+function reviewCard(r,local=true){const b=book(r.bookId)||r.book||{};return `<article class="linecard"><div class="rowtitle"><b>${esc(b.title||r.title||'리뷰')}</b><span class="score">★ ${num(r.stars,0,5)}</span></div><small>${esc(local?(db.profile.name||'나'):(r.name||'독자'))} · ${esc((r.date||r.updated||'').slice(0,10))}</small><p class="content">${esc(r.line)}</p>${r.body?(r.spoiler?'<details><summary>스포일러 펼치기</summary><p class="content">'+esc(r.body)+'</p></details>':'<p class="content">'+esc(r.body)+'</p>'):''}${r.recommend?'<p class="hint">이런 분께 추천 · '+esc(r.recommend)+'</p>':''}<div class="actions">${local?btn('editReview','수정',r.id,'btn small')+btn('shareReview',features.publicReviews?'공유':'카드 공유',r.id,'btn small','share'):btn('feedActions','공감·댓글',r.id,'btn small','heart')}</div></article>`;}
+V.book=({id})=>{const b=book(id);if(!b)return empty('도서를 찾을 수 없어요.');const s=db.shelves[id]&&!db.shelves[id].deleted?db.shelves[id]:null;const reviews=all(db.reviews).filter(r=>r.bookId===id);const notes=all(db.notes).filter(x=>x.bookId===id);
+ return panel('',`<div class="bookhead">${cover(b)}<div><small>${esc(b.genre||'도서')}</small><h1>${esc(b.title)}</h1><p>${esc(b.author||'저자 미등록')}</p><small>${esc([b.publisher,b.release,b.pages?b.pages+'쪽':''].filter(Boolean).join(' · '))}</small></div></div><p class="content">${esc(b.summary||'')}</p><small>${esc(b.provider||'도서 정보')}${b.isbn?' · ISBN '+esc(b.isbn):''}</small><div class="actions">${btn('status',s?statusNames[s.status]:'내 서재에 담기',id,'btn butter','save')}${btn('write','리뷰 쓰기',id,'btn primary','pen')}${btn('shareBook','친구에게 추천',id,'btn','share')}</div>`)+panel('이 책으로',`<div class="grid2">${[['progress','진도 기록','clock'],['note','문장 저장','quote'],['alertBook',db.profile.alerts.includes(id)?'출간 알림 해제':'출간 알림','bell'],['editions','판본·시리즈','list'],...(features.publicReviews?[['bookCommunity','독자 리뷰','users']]:[]),['manual','도서 정보 편집','pen']].map(([a,t,i])=>btn(a,t,id,'menuitem',i)).join('')}</div>${b.source?btn('openSource','도서 정보 출처 열기',id,'linkbtn'):''}`)+panel('내 리뷰',reviews.map(r=>reviewCard(r)).join('')||empty('이 책에서 어떤 점이 기억에 남았나요?'))+(notes.length?panel('저장한 문장',notes.map(noteCard).join('')):'');};
+A.alertBook=async id=>{ownBook(book(id));let arr=db.profile.alerts;db.profile.alerts=arr.includes(id)?arr.filter(x=>x!==id):[...arr,id];db.profile.updated=now();save();if(db.profile.alerts.includes(id))await native('notifyPermission');await applyNotices();render();showToast(db.profile.alerts.includes(id)?'출간 알림을 담았어요.':'출간 알림을 해제했어요.')};
+A.editions=async id=>{const b=book(id);const variants=listBooks().filter(x=>x.id!==id&&x.title===b.title);const series=b.series?listBooks().filter(x=>x.series===b.series).sort((a,b)=>num(a.volume)-num(b.volume)):[];let head=panel('같은 제목의 판본',[b,...variants].map(x=>rowBook(x,'book',[x.publisher,x.author,x.release,x.isbn].filter(Boolean).join(' · '))).join(''));sheet('판본·시리즈',head+panel('시리즈 순서',series.map(x=>rowBook(x,'book',(x.volume||'?')+'권')).join('')||empty('도서 정보에 시리즈 이름과 권수를 등록할 수 있어요.'))+btn('findEditions','다른 판본 검색',id,'btn wide','search'));};
+A.findEditions=async id=>{tab('discover');await F.search({q:book(id).title})};
+

@@ -1,0 +1,28 @@
+apply plugin: 'com.android.application'
+android {
+    namespace 'kr.readmap.app'
+    compileSdk { version = release(37) { minorApiLevel = 0 } }
+    defaultConfig {
+        applicationId 'kr.readmap.app'
+        minSdk 26
+        targetSdk 35
+        versionCode 7
+        versionName '1.0.6'
+    }
+    buildFeatures { buildConfig = true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    implementation 'com.kakao.adfit:ads-base:3.23.3'
+    implementation 'androidx.core:core:1.13.0'
+    implementation files('libs/jsoup-1.20.1.jar')
+    implementation 'com.google.mlkit:text-recognition-korean:16.0.1'
+}
+dependencies { implementation files('libs/zxing-core-3.5.3.jar') }
+apply from: 'dependency-versions.gradle'
+configurations.configureEach { exclude group: 'com.google.guava', module: 'listenablefuture' }
+dependencies { implementation files('libs/listenablefuture-1.0.jar') }
+android.buildTypes.release.signingConfig = android.signingConfigs.debug

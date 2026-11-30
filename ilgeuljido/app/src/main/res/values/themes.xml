@@ -1,0 +1,16 @@
+<resources>
+ <color name="sky">#C9E3F0</color>
+ <color name="splash_sky">#AFD9ED</color>
+ <color name="splash_bottom">#AAD6EC</color>
+ <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+   <item name="android:fontFamily">sans</item><item name="android:colorAccent">#AA4B30</item>
+   <item name="android:windowBackground">@color/sky</item><item name="android:statusBarColor">@color/sky</item><item name="android:navigationBarColor">#FFF8EC</item>
+   <item name="android:windowLightStatusBar">true</item><item name="android:windowLightNavigationBar">true</item>
+ </style>
+ <style name="ShelfLaunchBase" parent="AppTheme">
+   <item name="android:windowBackground">@color/splash_sky</item>
+   <item name="android:statusBarColor">@color/splash_sky</item>
+   <item name="android:navigationBarColor">@color/splash_bottom</item>
+ </style>
+ <style name="ShelfLaunchTheme" parent="ShelfLaunchBase"/>
+</resources>

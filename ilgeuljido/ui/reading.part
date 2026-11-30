@@ -1,0 +1,66 @@
+let shelfFilter='all',notesQuery='',noteGroup='',reviewTab='mine',pendingNoteBook='',noteEditId='',logMonth=day(),logDay=day();
+function listOwnReviews(){return all(db.reviews).sort((a,b)=>b.updated.localeCompare(a.updated))}
+function reviewTabs() {
+    const tabs=[['mine','내 리뷰']];
+    if (auth.token || features.accountConnection) tabs.push(['friends','친구 피드']);
+    if (features.publicReviews) tabs.push(['public','공개 리뷰']);
+    return tabs;
+}
+V.reviews=()=>{
+    const tabs=reviewTabs();
+    if (!tabs.some(([key])=>key===reviewTab)) reviewTab='mine';
+    const selector=tabs.length>1?`<div class="chips">${tabs.map(([key,label])=>
+        btn('reviewTab',label,key,'chip '+(reviewTab===key?'on':''))
+    ).join('')}</div>`:'';
+    const reviews=reviewTab==='mine'?(listOwnReviews().map(r=>reviewCard(r)).join('')||empty('첫 리뷰를 남겨보세요.')):feedHTML();
+    return panel(tabs.length===1?'내 리뷰':'리뷰',selector+btn('chooseReview','리뷰 쓰기','','btn primary','pen')+reviews);
+};
+A.reviewTab=id=>{
+    if(!reviewTabs().some(([key])=>key===id))return;
+    reviewTab=id;
+    if(id!=='mine')social.feed=[];
+    render();
+    if(id!=='mine')loadFeed();
+};
+A.editReview=id=>{const r=db.reviews[id];if(r)go('write',{id:r.bookId,reviewId:id})};
+const scopes={private:'나만 보기',friends:'친구 공개',public:'전체 공개'};
+function reviewScopes() {
+    return Object.entries(scopes).filter(([scope])=>
+        scope==='private' || (scope==='friends' && !!auth.token) || (scope==='public' && features.publicReviews)
+    );
+}
+function draftKey(s){return s.reviewId||'new:'+s.id}
+V.write=s=>{const b=book(s.id);if(!b)return empty('책을 먼저 골라주세요.');const r=Object.assign({stars:5,style:3,immersion:3,scope:'private'},s.reviewId?db.reviews[s.reviewId]:{},db.drafts[draftKey(s)]||{});const notes=all(db.notes).filter(n=>n.bookId===s.id);const options=reviewScopes();
+ return panel(b.title,`<form data-f="review" data-id="${esc(s.id)}">${field('한 줄 리뷰','line',r.line,'text','required maxlength="180" placeholder="이 책을 한 문장으로 말한다면?"')}<div class="actions">${btn('voice','말로 입력','','btn small','mic')}${btn('prompt','질문으로 시작','','btn small','pen')}${notes.length?btn('takeNote','내 문장 불러오기',s.id,'btn small','quote'):''}</div>${sel('별점','stars',[1,2,3,4,5].map(x=>[x,'★'.repeat(x)+' '+x+'점']),r.stars)}<div class="grid2">${sel('문체','style',[1,2,3,4,5],r.style)}${sel('몰입도','immersion',[1,2,3,4,5],r.immersion)}</div>${area('자세한 감상','body',r.body)}${check('spoiler','자세한 감상에 스포일러 표시',!!r.spoiler)}${field('이런 분께 추천해요','recommend',r.recommend)}${area('읽기 전 기대평','before',r.before||(db.shelves[s.id]||{}).before)}${options.length>1?sel('공유 범위','scope',options,r.scope):''}<p class="hint">${auth.token?'선택한 범위로 저장해요.':'이 기기에 저장해요.'}</p><button class="btn primary wide" type="submit">리뷰 저장</button></form>`);};
+inputHandlers.review=f=>{const d=dataForm(f);d.spoiler=f.elements.spoiler.checked;db.drafts[draftKey(state())]=d;save(false)};
+A.prompt=()=>{const f=$('form[data-f=review]');const questions=['가장 오래 기억하고 싶은 장면은?','읽기 전과 달라진 생각은?','이 책이 떠올리게 한 사람은?'];sheet('어떤 질문으로 시작할까요?',questions.map(x=>menu('promptPick',x,'pen',x)).join(''));};
+A.promptPick=q=>{closeSheet();const f=$('form[data-f=review]');f.elements.body.value+=(f.elements.body.value?'\n\n':'')+q+'\n';f.elements.body.focus();inputHandlers.review(f)};
+A.takeNote=id=>sheet('저장한 문장',all(db.notes).filter(n=>n.bookId===id).map(n=>menu('takeOne',n.text,'quote',n.id)).join(''));A.takeOne=id=>{closeSheet();const f=$('form[data-f=review]'),n=db.notes[id];f.elements.body.value+=(f.elements.body.value?'\n\n':'')+'“'+n.text+'”'+(n.page?' ('+n.page+'쪽)':'');inputHandlers.review(f)};
+A.voice=async()=>{const s=await native('voice');const f=$('form[data-f=review]');f.elements.line.value=(f.elements.line.value+' '+s).trim().slice(0,180);inputHandlers.review(f)};
+F.review=(d,id,f)=>{if(!d.line.trim())throw Error('한 줄 리뷰를 입력해 주세요.');const b=book(id);ownBook(b);const prev=state().reviewId,newId=prev||unique();touch('reviews',newId,{...d,scope:reviewScopes().some(([key])=>key===d.scope)?d.scope:'private',line:d.line.trim(),stars:num(d.stars,1,5),style:num(d.style,1,5),immersion:num(d.immersion,1,5),spoiler:f.elements.spoiler.checked,bookId:id,date:prev?db.reviews[prev].date:now(),deleted:false});delete db.drafts[draftKey(state())];save();reviewTab='mine';tab('reviews');showToast('리뷰를 저장했어요.')};
+function shelfRow(entry) {
+    const b=book(entry.id);
+    if (!b) return '';
+    const subtitle=statusNames[entry.status]+(entry.status==='reading'?' · '+progressText(b,entry):'');
+    return `<div class="shelf-entry">${rowBook(b,'book',subtitle,'')}${ib('status',b.title+' 서재 관리','more',entry.id)}</div>`;
+}
+V.shelf=()=>{let ss=all(db.shelves).filter(s=>shelfFilter==='all'||s.status===shelfFilter).sort((a,b)=>num(a.priority||999)-num(b.priority||999)||b.updated.localeCompare(a.updated));
+ return panel(db.profile.name?db.profile.name+'의 서재':'내 책장',`<div class="chips">${[['all','전체'],...Object.entries(statusNames)].map(([k,v])=>btn('shelfFilter',v,k,'chip '+(k===shelfFilter?'on':''))).join('')}</div>${ss.map(shelfRow).join('')||empty('책 상세에서 ‘내 서재에 담기’를 눌러보세요.')}<div class="actions">${btn('pickReading','책 담기','','btn butter','plus')}${btn('priority','읽을 순서','','btn small','list')}</div>`)+panel('독서 생활',`<div class="grid2">${[['record','독서 기록','clock'],['notes','문장 책갈피','quote'],['collection','테마 책장','marked'],['loans','대여 기록','list'],['stats','독서 결산','stats'],['habits','목표·알림','bell'],['social',auth.token||features.accountConnection?'친구·모임':'친구에게 추천','users'],['settings','설정·내보내기','settings']].map(([a,t,i])=>btn(a,t,'','menuitem',i)).join('')}</div>`)};
+A.shelfFilter=id=>{shelfFilter=id;render()};
+A.priority=()=>{const rows=all(db.shelves).filter(x=>x.status==='wish').sort((a,b)=>num(a.priority||999)-num(b.priority||999));sheet('읽을 책 순서',rows.length?rows.map((x,i)=>`<div class="rowtitle"><span>${i+1}. ${esc(book(x.id).title)}</span>${btn('priorityUp','앞으로',x.id,'btn small')}</div>`).join(''):empty('‘읽고 싶어요’에 담은 책의 순서를 정할 수 있어요.'))};
+A.priorityUp=id=>{const rows=all(db.shelves).filter(x=>x.status==='wish').sort((a,b)=>num(a.priority||999)-num(b.priority||999));const i=rows.findIndex(x=>x.id===id);if(i>0)[rows[i-1],rows[i]]=[rows[i],rows[i-1]];rows.forEach((x,j)=>touch('shelves',x.id,{priority:j+1}));save();A.priority()};
+A.progress=id=>{const s=db.shelves[id]||{},b=book(id);sheet('진도 기록',form('progress',field('현재 페이지','page',s.page||0,'number','required min="0"')+field('전체 페이지','total',s.total||b.pages||'','number','min="1"')+area('읽기 전 기대평','before',s.before),'기록하기',id));};
+F.progress=(d,id)=>{const b=book(id),s=db.shelves[id]||{},page=num(d.page),total=num(d.total);if(total&&page>total)throw Error('현재 페이지가 전체 페이지보다 커요.');ownBook(b);let cycles=(s.cycles||[]).slice(),done=total>0&&page===total;if(done&&s.status!=='done')cycles.push({date:day(),pages:total});const delta=Math.max(0,page-(s.status==='done'&&!done?0:s.page||0));touch('shelves',id,{page,total,before:d.before,status:done?'done':'reading',cycles,deleted:false});touch('logs',unique(),{bookId:id,date:day(),page,delta,seconds:0});save();widget();closeSheet();render();showToast('진도를 기록했어요.')};
+function noteCard(n){return `<article class="linecard"><small>${esc((book(n.bookId)||{}).title||'')}${n.page?' · '+esc(n.page)+'쪽':''} · ${esc(n.group||'내 문장')}</small><blockquote class="content">“${esc(n.text)}”</blockquote>${n.memo?'<p class="hint">'+esc(n.memo)+'</p>':''}${btn('editNote','수정',n.id,'btn small')} ${btn('dropNote','삭제',n.id,'linkbtn')}</article>`}
+V.notes=()=>{const ns=all(db.notes).sort((a,b)=>b.updated.localeCompare(a.updated));const filtered=ns.filter(n=>(!noteGroup||n.group===noteGroup)&&[n.text,n.memo,(book(n.bookId)||{}).title].join(' ').toLowerCase().includes(notesQuery.toLowerCase()));return panel('나의 문장집',`<form class="searchbar" data-f="noteSearch"><input name="q" aria-label="문장·메모 검색" placeholder="문장이나 메모 검색" value="${esc(notesQuery)}"><button class="btn small" type="submit">검색</button></form><div class="chips">${['',...uniq(ns.map(n=>n.group).filter(Boolean))].map(g=>btn('noteGroup',g||'전체',g,'chip '+(g===noteGroup?'on':''))).join('')}</div><div class="actions">${btn('chooseNote','문장 저장','','btn butter','plus')}${btn('randomNote','예전 문장 다시 보기','','btn small','quote')}</div>${filtered.map(noteCard).join('')||empty('책 속에서 마음에 든 문장을 모아보세요.')}`)};
+F.noteSearch=d=>{notesQuery=d.q.trim();render()};A.noteGroup=id=>{noteGroup=id;render()};A.chooseNote=()=>pick('문장을 담을 책','note');A.note=id=>{noteEditId='';noteEditor(id)};
+A.editNote=id=>{noteEditId=id;noteEditor(db.notes[id].bookId)};function noteEditor(id,ocr=''){pendingNoteBook=id;const n=db.notes[noteEditId]||{};sheet('문장 책갈피',form('note',area('책 속 문장','text',ocr||n.text,true)+btn('ocr','문장 촬영·가져오기','','btn small','camera')+field('쪽수 또는 전자책 위치','page',n.page)+field('문장집 이름','group',n.group||'내 문장')+area('내 생각','memo',n.memo),'문장 저장',id))};
+A.ocr=()=>photoChoice('text');F.note=(d,id)=>{if(!d.text.trim())throw Error('문장을 입력해 주세요.');ownBook(book(id));touch('notes',noteEditId||unique(),{...d,bookId:id,deleted:false});save();noteEditId='';closeSheet();go('notes');showToast('문장을 담았어요.')};
+A.dropNote=id=>sheet('이 문장을 삭제할까요?',btn('dropNoteYes','삭제',id,'btn danger')+' '+btn('close','취소'));A.dropNoteYes=id=>{remove('notes',id);closeSheet();render()};A.randomNote=()=>{const ns=all(db.notes);if(ns.length)sheet('다시 만난 문장',noteCard(ns[Math.floor(Math.random()*ns.length)]));else showToast('저장한 문장이 아직 없어요.')};
+V.record=()=>{const logs=all(db.logs).filter(x=>x.date===logDay),dates=new Set(all(db.logs).map(x=>x.date));return panel('독서 타이머',db.timer?`<p class="content">${esc((book(db.timer.id)||{}).title)} · ${Math.max(0,Math.floor((Date.now()-db.timer.at)/60000))}분 경과</p>${btn('stopTimer','타이머 종료','','btn primary','clock')}`:btn('pickTimer','읽을 책 고르고 시작','','btn primary','clock'))+panel('독서 달력',calendarHTML(logMonth,dates,logDay,'logPick','logMove'))+panel(logDay+' 기록',logs.map(x=>rowBook(book(x.bookId),'book',x.seconds?Math.max(1,Math.round(x.seconds/60))+'분 독서':x.page+'쪽까지 · '+x.delta+'쪽 읽음')).join('')||empty('이날 저장한 기록이 없어요.'));};
+A.logMove=i=>{logMonth=shiftMonth(logMonth,i);logDay=logMonth;render()};A.logPick=i=>{logDay=i;render()};A.pickTimer=()=>pick('읽을 책','startTimer');A.startTimer=id=>{ownBook(book(id));db.timer={id,at:Date.now()};save(false);closeSheet();tab('record');showToast('타이머를 시작했어요.')};A.stopTimer=()=>{const t=db.timer;if(!t)return;touch('logs',unique(),{bookId:t.id,date:day(),seconds:Math.max(1,Math.round((Date.now()-t.at)/1000)),delta:0});db.timer=null;save();render();showToast('독서 시간을 저장했어요.')};
+V.collection=()=>panel('테마 책장',btn('newCollection','새 책장','','btn butter','plus')+all(db.collections).map(c=>`<article class="linecard"><h3>${esc(c.title)}</h3>${(c.ids||[]).map(id=>rowBook(book(id))).join('')}<div class="actions">${btn('collectionEdit','책 고르기',c.id,'btn small')}${btn('shareCollection',auth.token?'목록·QR 공유':'목록 공유',c.id,'btn small','share')}</div></article>`).join(''));
+A.newCollection=()=>sheet('테마 책장 만들기',form('newCollection',field('책장 이름','title','','text','required maxlength="80"'),'만들기'));F.newCollection=d=>{const id=unique();touch('collections',id,{title:d.title,ids:[]});save();closeSheet();render();A.collectionEdit(id)};
+A.collectionEdit=id=>{const c=db.collections[id];const set=uniq([...(c.ids||[]),...all(db.shelves).map(s=>s.id),...listBooks().map(b=>b.id)]).map(book).filter(Boolean);sheet(c.title,form('collectionEdit',set.map(b=>'<div>'+check('ids',b.title,c.ids.includes(b.id),b.id)+'</div>').join(''),'선택 저장',id))};F.collectionEdit=(d,id,f)=>{const ids=new FormData(f).getAll('ids');ids.forEach(x=>ownBook(book(x)));touch('collections',id,{ids});save();closeSheet();render()};
+V.loans=()=>panel('빌리고 빌려준 책',btn('pickLoan','대여 기록 추가','','btn butter','plus')+all(db.loans).sort((a,b)=>a.due.localeCompare(b.due)).map(x=>`<div class="linecard"><b>${esc((book(x.bookId)||{}).title)}</b><p>${esc(x.person)} · ${esc(x.kind)} · ${esc(x.due)}</p>${x.returned?'<small>반납 완료</small>':btn('returnLoan','반납 완료',x.id,'btn small')}</div>`).join(''));A.pickLoan=()=>pick('대여할 책','loan');A.loan=id=>sheet('대여 기록',form('loan',sel('구분','kind',['빌려줌','빌림'],'빌려줌')+field('상대방','person','','text','required')+field('반납 예정일','due',day(),'date','required'),'저장',id));F.loan=(d,id)=>{ownBook(book(id));touch('loans',unique(),{...d,bookId:id,returned:false});save();closeSheet();go('loans')};A.returnLoan=id=>{touch('loans',id,{returned:true});save();render()};
+
