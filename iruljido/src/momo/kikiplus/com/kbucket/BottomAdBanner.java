@@ -26,7 +26,7 @@ final class BottomAdBanner extends FrameLayout implements AdListener {
         bannerWidth = Math.round(320 * density);
         int bannerHeight = Math.round(50 * density);
         int gap = Math.round(8 * density);
-        setPadding(0, gap, 0, 0);
+        setPadding(0, gap, 0, gap);
         setBackgroundColor(0xfffcf7ed);
         placeholder = new TextView(getContext());
         placeholder.setText(R.string.banner_placeholder);
@@ -34,7 +34,7 @@ final class BottomAdBanner extends FrameLayout implements AdListener {
         placeholder.setTextSize(12);
         placeholder.setGravity(Gravity.CENTER);
         addView(placeholder, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-        column.addView(this, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, gap + bannerHeight));
+        column.addView(this, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, bannerHeight + 2 * gap));
     }
 
     void onContentReady() {

@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.hardware.biometrics.*;
 import android.media.*;
 import android.net.Uri;
@@ -36,11 +37,25 @@ public class Home extends Activity {
  void js(String code){runOnUiThread(()->{if(loaded&&!isDestroyed())web.evaluateJavascript(code,null);});}
  void message(String m){js("window.notice&&notice("+JSONObject.quote(m)+")");}
  void fail(String m){runOnUiThread(()->Toast.makeText(this,m,Toast.LENGTH_LONG).show());}
+ private void applySystemBarInsets(FrameLayout content) {
+  getWindow().setDecorFitsSystemWindows(false);
+  content.setBackgroundColor(0xfffcf7ee);
+  content.setOnApplyWindowInsetsListener((view, insets) -> {
+   int types = WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()
+      | WindowInsets.Type.ime();
+   Insets safe = insets.getInsets(types);
+   view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+   // The root already keeps the WebView, banner and lock screen out of these areas.
+   return WindowInsets.CONSUMED;
+  });
+ }
  public void onCreate(Bundle bundle){
   super.onCreate(bundle);prefs=getSharedPreferences("v2",0);
   getWindow().setStatusBarColor(0xfffcf7ee);getWindow().setNavigationBarColor(0xfffcf7ee);
   getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-  root=new FrameLayout(this);setContentView(root);web=new WebView(this);
+  root=new FrameLayout(this);
+  if(Build.VERSION.SDK_INT>=35)applySystemBarInsets(root);
+  setContentView(root);web=new WebView(this);
   if(memoWindow()) {
    root.addView(web);
   } else {
