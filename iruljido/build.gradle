@@ -5,9 +5,9 @@ android {
     defaultConfig {
         applicationId 'momo.kikiplus.com.kbucket'
         minSdk 26
-        targetSdk 34
+        targetSdk 37
         versionCode 92
-        versionName '2.3.4'
+        versionName '3.0.0'
     }
     buildFeatures { buildConfig = true }
     buildTypes { release { minifyEnabled true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'release-rules.pro' } }
