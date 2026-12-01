@@ -1,0 +1,29 @@
+name: Build Iruljido font preview
+on:
+  push:
+    branches: ['build/iruljido-font-preview-63ea8b6']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Assemble a separately installable debug preview
+        shell: bash
+        run: |
+          echo 'android.buildTypes.debug.applicationIdSuffix = ".fontpreview"' >> iruljido/build.gradle
+          bash gradlew --no-daemon :app:assembleDebug
+          cp iruljido/build/outputs/apk/debug/*.apk iruljido-font-preview.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iruljido-font-preview
+          path: iruljido-font-preview.apk
+          retention-days: 7
