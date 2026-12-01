@@ -21,14 +21,14 @@ export async function drawCard(d,opt={},chosen=[]){
  let o={...cardDefaults,...opt},w=900,h=o.ratio==='스토리'?1600:o.ratio==='가로'?660:900,c=canvas(w,h),g=c.getContext('2d');
  let dark=o.design==='필름',plain=o.design==='기록지',ink=dark?'#fcf4e4':'#234b34',pad=52;
  g.fillStyle=dark?'#223329':plain?'#fffaf0':'#f6ebd5';g.fillRect(0,0,w,h);
- g.fillStyle=ink;g.font='bold 31px serif';g.fillText(appName,pad,65);
+ g.fillStyle=ink;g.font='bold 31px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';g.fillText(appName,pad,65);
  let top=99,pw=w-2*pad,ph=Math.round(h*(o.ratio==='가로'?.43:.53));
  let refs=chosen.length?chosen:[cover(d)];let ims=await Promise.all(refs.slice(0,9).map(imageSource)),cols=ims.length===1?1:ims.length<=4?2:3,rows=Math.ceil(ims.length/cols),gap=8;
  if(dark){g.fillStyle='#ded7be';for(let x=pad;x<w-pad;x+=36){g.fillRect(x,top-15,16,7);g.fillRect(x,top+ph+8,16,7);}}
  ims.forEach((im,k)=>{let iw=(pw-(cols-1)*gap)/cols,ih=(ph-(rows-1)*gap)/rows;drawCover(g,im,pad+(k%cols)*(iw+gap),top+Math.floor(k/cols)*(ih+gap),iw,ih,o.zoom,o.cx,o.cy);});
  for(let m of o.masks||[]){g.fillStyle='#b6ab98';g.beginPath();g.arc(m.x*w,m.y*h,m.r*w,0,Math.PI*2);g.fill();}
- let y=top+ph+50;g.fillStyle=dark?'#d2ddb9':'#53774a';g.font='24px sans-serif';g.fillText([o.rate?(d.complete?'✓ 완료 인증':progress(d)+'% 진행'):'',o.date?displayDate(d):''].filter(Boolean).join('   ·   '),pad,y);
- g.fillStyle=ink;g.font='bold 48px serif';y=boundedText(g,d.title,pad,y+62,pw,2,57);g.font='30px sans-serif';if(o.note)boundedText(g,d.note,pad,y+6,pw,Math.max(1,Math.floor((h-y-20)/40)),40);return c;
+ let y=top+ph+50;g.fillStyle=dark?'#d2ddb9':'#53774a';g.font='24px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';g.fillText([o.rate?(d.complete?'✓ 완료 인증':progress(d)+'% 진행'):'',o.date?displayDate(d):''].filter(Boolean).join('   ·   '),pad,y);
+ g.fillStyle=ink;g.font='bold 48px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';y=boundedText(g,d.title,pad,y+62,pw,2,57);g.font='30px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';if(o.note)boundedText(g,d.note,pad,y+6,pw,Math.max(1,Math.floor((h-y-20)/40)),40);return c;
 }
 let pending=new Map();window.nativeResult=(token,ok,text)=>{let x=pending.get(token);if(!x)return;pending.delete(token);if(ok)x.ok(text);else x.no(new Error(text));};
 export async function output(blob,name,action='save'){
@@ -68,17 +68,17 @@ export async function restore(file){
 export async function book(ds){
  if(!ds.length)throw new Error('책에 담을 꿈을 선택해 주세요.');let pdf=await PDFDocument.create();pdf.setTitle(appName+' · 나의 버킷리스트');let pageNo=0;
  async function sheet(c){let jpg=await pdf.embedJpg(await readBytes(await canvasBlob(c,.88))),p=pdf.addPage([595,842]);p.drawImage(jpg,{x:0,y:0,width:595,height:842});}
- function page(){const c=canvas(900,1274),g=c.getContext('2d');g.fillStyle='#fcf6e8';g.fillRect(0,0,900,1274);g.fillStyle='#34553d';g.font='bold 27px serif';g.fillText(appName,62,68);g.font='21px sans-serif';g.fillText(String(++pageNo),810,1218);return [c,g];}
- for(let d of ds){let [c,g]=page();g.font='bold 42px serif';let y=boundedText(g,d.title,62,145,776,3,54);g.font='22px sans-serif';g.fillText((d.complete?'완료 · ':'기록 · ')+displayDate(d),62,y+12);let im=await imageSource(cover(d));drawCover(g,im,62,y+44,776,450);y+=550;
- let texts=[d.why,d.note,d.recap,d.again,...d.logs.map(l=>stamp(l.at)+'  '+l.text)].filter(Boolean);for(let t of texts){g.font='26px sans-serif';for(let line of textLines(g,t,776)){if(y>1158){await sheet(c);[c,g]=page();g.font='26px sans-serif';y=132;}g.fillText(line,62,y);y+=39;}y+=17;}await sheet(c);
- let extras=allPhotos(d).filter(r=>r!==cover(d));for(let pos=0;pos<extras.length;pos+=4){[c,g]=page();g.font='bold 33px serif';boundedText(g,d.title,62,130,776,2,43);for(let j=0;j<Math.min(4,extras.length-pos);j++)drawCover(g,await imageSource(extras[pos+j]),62+(j%2)*394,230+Math.floor(j/2)*425,375,400);await sheet(c);}
+ function page(){const c=canvas(900,1274),g=c.getContext('2d');g.fillStyle='#fcf6e8';g.fillRect(0,0,900,1274);g.fillStyle='#34553d';g.font='bold 27px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';g.fillText(appName,62,68);g.font='21px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';g.fillText(String(++pageNo),810,1218);return [c,g];}
+ for(let d of ds){let [c,g]=page();g.font='bold 42px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';let y=boundedText(g,d.title,62,145,776,3,54);g.font='22px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';g.fillText((d.complete?'완료 · ':'기록 · ')+displayDate(d),62,y+12);let im=await imageSource(cover(d));drawCover(g,im,62,y+44,776,450);y+=550;
+ let texts=[d.why,d.note,d.recap,d.again,...d.logs.map(l=>stamp(l.at)+'  '+l.text)].filter(Boolean);for(let t of texts){g.font='26px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';for(let line of textLines(g,t,776)){if(y>1158){await sheet(c);[c,g]=page();g.font='26px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';y=132;}g.fillText(line,62,y);y+=39;}y+=17;}await sheet(c);
+ let extras=allPhotos(d).filter(r=>r!==cover(d));for(let pos=0;pos<extras.length;pos+=4){[c,g]=page();g.font='bold 33px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';boundedText(g,d.title,62,130,776,2,43);for(let j=0;j<Math.min(4,extras.length-pos);j++)drawCover(g,await imageSource(extras[pos+j]),62+(j%2)*394,230+Math.floor(j/2)*425,375,400);await sheet(c);}
  }await output(new Blob([await pdf.save()],{type:'application/pdf'}),appName+'-나의책.pdf');
 }
 export async function slideshow(d,photos){
  if(photos.length<2)throw new Error('슬라이드 영상에 담을 사진 두 장 이상을 선택해 주세요.');let ims=await Promise.all(photos.map(imageSource));
  if(window.Device?.beginMovie){let token=Device.beginMovie();if(token){
   let ready=false;
-  try{for(let k=0;k<ims.length;k++){let frame=canvas(544,960),ctx=frame.getContext('2d');ctx.fillStyle='#f8f0df';ctx.fillRect(0,0,544,960);drawCover(ctx,ims[k],22,76,500,660);ctx.fillStyle='#284b34';ctx.font='bold 28px serif';ctx.fillText(appName,27,49);ctx.font='bold 34px serif';boundedText(ctx,d.title,26,796,488,2,42);ctx.font='20px sans-serif';ctx.fillText((k+1)+' / '+ims.length,28,915);if(!Device.movieFrame(token,k,frame.toDataURL('image/jpeg',.83).split(',')[1]))throw Error('프레임을 담지 못했어요.');}
+  try{for(let k=0;k<ims.length;k++){let frame=canvas(544,960),ctx=frame.getContext('2d');ctx.fillStyle='#f8f0df';ctx.fillRect(0,0,544,960);drawCover(ctx,ims[k],22,76,500,660);ctx.fillStyle='#284b34';ctx.font='bold 28px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';ctx.fillText(appName,27,49);ctx.font='bold 34px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';boundedText(ctx,d.title,26,796,488,2,42);ctx.font='20px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';ctx.fillText((k+1)+' / '+ims.length,28,915);if(!Device.movieFrame(token,k,frame.toDataURL('image/jpeg',.83).split(',')[1]))throw Error('프레임을 담지 못했어요.');}
    const encoding=new Promise((ok,no)=>pending.set(token,{ok,no}));Device.renderMovie(token);await encoding;ready=true;
   }catch(e){notice('이 기기에서 지원하는 영상 형식으로 다시 만들어요.');}
   if(ready){let saved=new Promise((ok,no)=>pending.set(token,{ok,no}));Device.finishFile(token,appName+'-슬라이드.mp4','video/mp4','save');return saved;}
@@ -87,7 +87,7 @@ export async function slideshow(d,photos){
  let mime=['video/mp4;codecs=avc1.42E01E','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));if(!mime)throw new Error('이 기기에서 지원하는 영상 인코더가 없어요.');
  let stream=c.captureStream(15),rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:1600000}),chunks=[];
  let blob=new Promise((ok,no)=>{rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};rec.onstop=()=>ok(new Blob(chunks,{type:mime.split(';')[0]}));rec.onerror=()=>no(new Error('영상 인코딩에 실패했어요.'));});
- function frame(k,phase){g.fillStyle='#f7efdc';g.fillRect(0,0,540,960);drawCover(g,ims[k],24,80,492,650,1+.04*phase);g.fillStyle='#254c35';g.font='bold 27px serif';g.fillText(appName,28,51);g.font='bold 34px serif';boundedText(g,d.title,26,795,485,2,42);g.font='21px sans-serif';g.fillText((k+1)+' / '+ims.length,30,915);}
+ function frame(k,phase){g.fillStyle='#f7efdc';g.fillRect(0,0,540,960);drawCover(g,ims[k],24,80,492,650,1+.04*phase);g.fillStyle='#254c35';g.font='bold 27px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';g.fillText(appName,28,51);g.font='bold 34px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';boundedText(g,d.title,26,795,485,2,42);g.font='21px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';g.fillText((k+1)+' / '+ims.length,30,915);}
  frame(0,0);rec.start(250);try{for(let k=0;k<ims.length;k++){for(let n=0;n<18;n++){frame(k,n/18);await new Promise(r=>setTimeout(r,100));}}}finally{if(rec.state!=='inactive')rec.stop();stream.getTracks().forEach(t=>t.stop());}
  let result=await blob;if(!result.size)throw new Error('영상에 프레임이 없어요.');await output(result,appName+'-슬라이드.'+(mime.includes('mp4')?'mp4':'webm'));
 }
