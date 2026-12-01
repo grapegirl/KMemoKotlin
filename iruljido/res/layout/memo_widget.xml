@@ -12,7 +12,7 @@
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginLeft="6dp" android:ellipsize="end" android:singleLine="true"
                 android:text="@string/memo_book_label" android:textColor="#244435" android:textSize="17sp"
-                android:fontFamily="serif" android:textStyle="bold"/>
+                android:fontFamily="sans-serif" android:textStyle="bold"/>
         </LinearLayout>
         <FrameLayout android:id="@+id/memo_write" android:layout_width="62dp" android:layout_height="match_parent"
             android:contentDescription="@string/memo_new_action">
