@@ -1,6 +1,6 @@
 {
   "name": "iruljido",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "description": "",
   "scripts": {
     "build:web": "esbuild web/main.jsx --bundle --minify --legal-comments=eof --jsx-factory=h --jsx-fragment=Fragment --loader:.jpg=dataurl --target=chrome65 --outfile=assets/main.js && esbuild web/wire.js --bundle --minify --legal-comments=eof --target=chrome75 --outfile=assets/remote.js"

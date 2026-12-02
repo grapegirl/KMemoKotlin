@@ -6,8 +6,9 @@ android {
         applicationId 'momo.kikiplus.com.kbucket'
         minSdk 26
         targetSdk 37
-        versionCode 93
-        versionName '3.0.1'
+        versionCode 94
+        versionName '3.1.0'
+        buildConfigField 'String', 'PLAY_LICENSE_KEY', groovy.json.JsonOutput.toJson(providers.gradleProperty('IRULJIDO_PLAY_LICENSE_KEY').orElse('').get())
     }
     buildFeatures { buildConfig = true }
     buildTypes { release { minifyEnabled true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'release-rules.pro' } }
@@ -26,6 +27,7 @@ android {
 }
 
 dependencies {
+    implementation 'com.android.billingclient:billing:8.3.0'
     implementation 'com.kakao.adfit:ads-base:3.23.3'
     implementation 'com.google.android.gms:play-services-ads-identifier:18.3.0'
 }

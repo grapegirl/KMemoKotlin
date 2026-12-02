@@ -1,0 +1,8 @@
+.premium-cover {margin:16px 0;padding:28px;border-radius:5px 18px 18px 5px;background:#284d39;color:#fff7e5;position:relative;border-left:7px solid #193628;overflow:hidden}
+.premium-cover::after {content:"";position:absolute;right:22px;top:0;width:18px;height:44px;background:#df9b55;clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%)}
+.premium-cover h2 {color:inherit;overflow-wrap:anywhere}.premium-screen [aria-pressed=true]{outline:2px solid #567c51}
+html[data-notebook=plum] body,html[data-notebook=plum] main {background:#faedf1}
+html[data-notebook=ocean] body,html[data-notebook=ocean] main {background:#e8f2f7}
+html[data-notebook=forest] body,html[data-notebook=forest] main {background:#edf2e6}
+html[data-notebook=plum] .premium-cover,html[data-notebook=plum] .btn.primary{background:#59344c}
+html[data-notebook=ocean] .premium-cover,html[data-notebook=ocean] .btn.primary{background:#264c62}

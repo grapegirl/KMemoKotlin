@@ -40,12 +40,13 @@ export async function output(blob,name,action='save'){
 async function digest(blob){const raw=await readBytes(blob);const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',raw));return Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join('');}
 // Keep the format identifier shared with backups from earlier versions.
 const backupFormatId = '꿈갈피';
-export async function backup(){
+export async function backup(asBlob=false){
  const parts=[],ds=T.dreams.slice(),memos=await all('memos'),media=Array.from(new Set(ds.reduce((a,d)=>a.concat(mediaKeys(d)),[]))),assets=[];let error;
  const zip=new Zip((e,chunk)=>{if(e)error=e;else parts.push(chunk);});
  async function entry(name,blob){const out=new ZipPassThrough(name);zip.add(out);for(let start=0;start<blob.size;start+=262144){out.push(await readBytes(blob.slice(start,start+262144)));if(error)throw error;}out.push(new Uint8Array(0),true);}
  for(let key of media){let blob=await get('media',key);if(!blob)throw Error('첨부 파일을 찾지 못했어요.');assets.push({key,type:blob.type,hash:await digest(blob)});await entry('media/'+key.slice(2),blob);}
  const manifest=new Blob([JSON.stringify({app:backupFormatId,version:2,dreams:ds,prefs:T.prefs,assets,memos})]);await entry('dreams.json',manifest);await entry('dreams.sha256',new Blob([await digest(manifest)]));zip.end();if(error)throw error;
+ if(asBlob===true)return new Blob(parts,{type:'application/zip'});
  await output(new Blob(parts,{type:'application/zip'}),appName+'-백업-'+new Date().toISOString().slice(0,10)+'.zip');notice('꿈과 메모를 백업했어요.');
 }
 export async function restore(file){
@@ -65,10 +66,11 @@ export async function restore(file){
  let available=new Set(blobs.map(x=>x[0]));if(m.dreams.some(d=>mediaKeys(normalize(d)).some(k=>!available.has(k))))throw Error('필요한 첨부가 모두 들어 있지 않아요.');
  await restoreData(m.dreams,m.prefs||{},blobs,memos);notice('복원했어요.');
 }
-export async function book(ds){
+export async function book(ds,coverPage){
  if(!ds.length)throw new Error('책에 담을 꿈을 선택해 주세요.');let pdf=await PDFDocument.create();pdf.setTitle(appName+' · 나의 버킷리스트');let pageNo=0;
  async function sheet(c){let jpg=await pdf.embedJpg(await readBytes(await canvasBlob(c,.88))),p=pdf.addPage([595,842]);p.drawImage(jpg,{x:0,y:0,width:595,height:842});}
  function page(){const c=canvas(900,1274),g=c.getContext('2d');g.fillStyle='#fcf6e8';g.fillRect(0,0,900,1274);g.fillStyle='#34553d';g.font='bold 27px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';g.fillText(appName,62,68);g.font='21px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';g.fillText(String(++pageNo),810,1218);return [c,g];}
+ if(coverPage)await sheet(coverPage);
  for(let d of ds){let [c,g]=page();g.font='bold 42px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';let y=boundedText(g,d.title,62,145,776,3,54);g.font='22px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';g.fillText((d.complete?'완료 · ':'기록 · ')+displayDate(d),62,y+12);let im=await imageSource(cover(d));drawCover(g,im,62,y+44,776,450);y+=550;
  let texts=[d.why,d.note,d.recap,d.again,...d.logs.map(l=>stamp(l.at)+'  '+l.text)].filter(Boolean);for(let t of texts){g.font='26px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';for(let line of textLines(g,t,776)){if(y>1158){await sheet(c);[c,g]=page();g.font='26px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';y=132;}g.fillText(line,62,y);y+=39;}y+=17;}await sheet(c);
  let extras=allPhotos(d).filter(r=>r!==cover(d));for(let pos=0;pos<extras.length;pos+=4){[c,g]=page();g.font='bold 33px Roboto,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';boundedText(g,d.title,62,130,776,2,43);for(let j=0;j<Math.min(4,extras.length-pos);j++)drawCover(g,await imageSource(extras[pos+j]),62+(j%2)*394,230+Math.floor(j/2)*425,375,400);await sheet(c);}

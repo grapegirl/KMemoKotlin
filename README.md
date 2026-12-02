@@ -12,3 +12,11 @@ Android Studio에서 저장소 루트를 열거나 JDK 17 및 Android SDK 37 환
 
 수첩·발견·일정·앨범을 전환해도 카카오 애드핏 320×50 배너가 하단 탭 바 바로 아래에 고정됩니다. 광고를 받기 전에는 같은 자리에 ‘광고’를 표시합니다. 디버그 빌드는 테스트 광고를 요청하고 릴리스 빌드는 실제 광고를 요청합니다. 광고단위는 `iruljido/res/values/strings.xml`의 `home_banner_unit`에서 설정합니다.
 
+
+## 이룰지도 프리미엄 결제 설정
+
+Google Play Console에서 패키지 `momo.kikiplus.com.kbucket`에 일회성 상품 `iruljido_premium_lifetime`과 영구 구매 옵션을 활성화합니다. 한국 가격 제안은 5,900원이며 화면은 Google Play에서 받은 현지 가격을 표시합니다. 재구매할 수 없는 비소모성 상품입니다.
+
+빌드할 때 개인 Gradle 설정 파일 `~/.gradle/gradle.properties`에 `IRULJIDO_PLAY_LICENSE_KEY=<이 앱의 Google Play 라이선스 RSA 공개키(Base64)>`를 설정합니다. 공개키가 있어야 결제 버튼이 활성화됩니다. 결제 완료 및 복원 시 앱이 구매 서명, 패키지와 상품을 검사합니다. 승인 대기 중인 구매는 승인 완료 후 다시 조회할 때 열립니다. 앱을 다시 열면 소유권을 갱신하며, 확인 요청 오류가 발생하면 마지막으로 확인한 상태를 사용합니다.
+
+내부 테스트 트랙에서 라이선스 테스터로 구매, 취소, 지연 승인, 재설치 후 복원, 환불 후 재접속을 확인합니다. 프리미엄 화면과 테마는 assets/premium.js와 premium.css에서 관리합니다. Android 빌드는 저장소에 포함된 웹 번들을 바로 사용합니다.

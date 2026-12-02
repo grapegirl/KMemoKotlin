@@ -26,6 +26,11 @@ import org.json.*;
 
 public class Home extends Activity {
  private BottomAdBanner bottomBanner;
+ private PremiumBilling billing;
+ private void premiumChanged(){
+  if(bottomBanner!=null)bottomBanner.setPremium(billing.owned());
+  js("window.dispatchEvent(new Event('premium-change'))");
+ }
  WebView web; boolean consumedIntent; ValueCallback<Uri[]> chooser; Uri capture; FrameLayout root; LinearLayout gate;
  final ExecutorService jobs=Executors.newSingleThreadExecutor();
  android.content.SharedPreferences prefs; volatile boolean unlocked; boolean authenticating,enableLock,loaded,active;
@@ -64,6 +69,8 @@ public class Home extends Activity {
    root.addView(column);
    column.addView(web,new LinearLayout.LayoutParams(-1,0,1f));
    bottomBanner=new BottomAdBanner(column);
+   billing=new PremiumBilling(this,this::premiumChanged);
+   bottomBanner.setPremium(billing.owned());
   }
   gate=new LinearLayout(this);gate.setOrientation(1);gate.setGravity(Gravity.CENTER);gate.setBackgroundColor(0xfffcf7ee);
   ImageView icon=new ImageView(this);icon.setImageResource(R.drawable.icon);int size=(int)(getResources().getDisplayMetrics().density*76);gate.addView(icon,size,size);
@@ -94,7 +101,7 @@ public class Home extends Activity {
   });
   if(memoWindow() || bundle==null || !bundle.getBoolean("consumedIntent"))acceptIntent(getIntent());else consumedIntent=true;
   if(unlocked)load();
-  File[] files=getCacheDir().listFiles();if(files!=null)for(File f:files)if(f.getName().matches("[0-9a-f-]{36}\\.(jpg|zip|mp4|webm|pdf|m4a)")&&System.currentTimeMillis()-f.lastModified()>86400000L)f.delete();
+  File[] files=getCacheDir().listFiles();if(files!=null)for(File f:files)if(f.getName().matches("[0-9a-f-]{36}\\.(jpg|zip|irbackup|mp4|webm|pdf|m4a)")&&System.currentTimeMillis()-f.lastModified()>86400000L)f.delete();
  }
  void load(){if(!loaded){loaded=true;web.loadUrl("file:///android_asset/index.html" + (memoWindow() ? "#memo" : ""));}}
  protected synchronized void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putBoolean("consumedIntent",consumedIntent);}
@@ -132,6 +139,7 @@ public class Home extends Activity {
  }
  protected void onResume(){
   super.onResume();active=true;
+  if(billing!=null)billing.refresh(false);
   if(locked()){
    getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
    if(!unlocked){if(!authenticating)authenticate(false);return;}
@@ -180,6 +188,7 @@ public class Home extends Activity {
  public void onRequestPermissionsResult(int r,String[] p,int[] v){super.onRequestPermissionsResult(r,p,v);if(r==21){if(v.length>0&&v[0]==0)startVoice();else message("음성 메모에는 마이크 권한이 필요해요.");}if(r==22&&v.length>0&&v[0]!=0)message("일정은 저장됐어요. 알림을 받으려면 앱 설정에서 알림을 켜 주세요.");}
  public void onBackPressed(){if(unlocked)js("window.back&&back()");else finish();}
  protected void onDestroy(){
+  if(billing!=null)billing.close();
   if(bottomBanner!=null){bottomBanner.release();bottomBanner=null;}
   if(recorder!=null){recorder.release();recorder=null;}jobs.shutdownNow();for(OutputStream o:streams.values())try{o.close();}catch(Exception ignored){}
   if(memoWindow() && web!=null){
@@ -204,6 +213,14 @@ public class Home extends Activity {
   String[] parts=value.split("\\.");cipher.init(Cipher.DECRYPT_MODE,key,new GCMParameterSpec(128,Base64.decode(parts[0],2)));return Base64.encodeToString(cipher.doFinal(Base64.decode(parts[1],2)),2);
  }
  class Bridge {
+  @JavascriptInterface public void setPremiumWidgetTheme(String theme){
+   runOnUiThread(()->{if(unlocked && billing!=null && billing.owned() && ("plum".equals(theme)||"forest".equals(theme)||"ocean".equals(theme))){
+    prefs.edit().putString("premiumWidgetTheme",theme).apply();DreamWidget.refresh(Home.this);
+   }});
+  }
+  @JavascriptInterface public String premiumState(){return billing==null?"{}":billing.snapshot();}
+  @JavascriptInterface public void buyPremium(){runOnUiThread(()->{if(active&&unlocked&&billing!=null)billing.buy();});}
+  @JavascriptInterface public void restorePremium(){runOnUiThread(()->{if(active&&unlocked&&billing!=null)billing.refresh(true);});}
   @JavascriptInterface public void journalReady(){
    runOnUiThread(()->{if(bottomBanner!=null)bottomBanner.onContentReady();});
   }
@@ -247,7 +264,7 @@ public class Home extends Activity {
    catch(Exception e){out.delete();callback(k,false,"이 기기의 MP4 인코더를 열지 못했어요.");}
    finally{File[] files=dir.listFiles();if(files!=null)for(File f:files)f.delete();dir.delete();}
   });}
-  @JavascriptInterface public String createFile(String ext){if(!unlocked||!ext.matches("jpg|pdf|zip|mp4|webm"))return "";try{String token=UUID.randomUUID().toString();File f=new File(getCacheDir(),token+"."+ext);streams.put(token,new FileOutputStream(f));staged.put(token,f);return token;}catch(Exception e){return "";}}
+  @JavascriptInterface public String createFile(String ext){if(!unlocked||!ext.matches("jpg|pdf|zip|irbackup|mp4|webm"))return "";try{String token=UUID.randomUUID().toString();File f=new File(getCacheDir(),token+"."+ext);streams.put(token,new FileOutputStream(f));staged.put(token,f);return token;}catch(Exception e){return "";}}
   @JavascriptInterface public boolean append(String token,String b64){try{OutputStream o=streams.get(token);if(!unlocked||o==null||b64.length()>600000)return false;o.write(Base64.decode(b64,0));return true;}catch(Exception e){return false;}}
   @JavascriptInterface public void finishFile(String token,String name,String mime,String action){if(!unlocked){callback(token,false,"잠금을 해제한 뒤 다시 보내 주세요.");return;}
    try{OutputStream o=streams.remove(token);File f=staged.remove(token);if(o==null||f==null)throw new IOException();o.close();

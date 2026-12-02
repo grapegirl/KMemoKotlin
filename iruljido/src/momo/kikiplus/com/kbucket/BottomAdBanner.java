@@ -37,6 +37,14 @@ final class BottomAdBanner extends FrameLayout implements AdListener {
         column.addView(this, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, bannerHeight + 2 * gap));
     }
 
+    private boolean premium;
+
+    void setPremium(boolean owned) {
+        premium = owned;
+        setVisibility(owned ? GONE : VISIBLE);
+        update();
+    }
+
     void onContentReady() {
         contentReady = true;
         update();
@@ -57,7 +65,7 @@ final class BottomAdBanner extends FrameLayout implements AdListener {
         boolean fits = getWidth() >= bannerWidth;
         placeholder.setVisibility(hasAd && fits ? INVISIBLE : VISIBLE);
         if (banner != null) banner.setVisibility(fits ? VISIBLE : INVISIBLE);
-        boolean eligible = fits && foreground && contentReady;
+        boolean eligible = !premium && fits && foreground && contentReady;
         if (running == eligible) return;
         running = eligible;
         if (!running) {
